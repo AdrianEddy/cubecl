@@ -6,7 +6,9 @@ use wgpu::{BufferUsages, BufferUses, hal};
 /// The memory type a storage buffer is bound to and whether it is a unified one: the first
 /// type `memory_type_bits` allows whose flags hold `DEVICE_LOCAL`, or, when `unified` is asked
 /// on an integrated GPU, the first one host visible and coherent as well, as
-/// `create_storage_buffer` picks it there, where host memory is the device's.
+/// `create_storage_buffer` picks it there, where host memory is the device's. With `unified`,
+/// both are looked for in the largest device-local heap first, as `create_storage_buffer`
+/// binds them.
 pub fn storage_memory_type(
     instance: &ash::Instance,
     phys_device: vk::PhysicalDevice,
@@ -20,28 +22,54 @@ pub fn storage_memory_type(
             instance.get_physical_device_properties(phys_device),
         )
     };
-    let find = |flags: vk::MemoryPropertyFlags| {
+    // The first type the buffer can live in with `flags`, in `heap` when one is named.
+    let find = |flags: vk::MemoryPropertyFlags, heap: Option<u32>| {
         memory
             .memory_types_as_slice()
             .iter()
             .enumerate()
             .filter(|(index, _)| memory_type_bits & (1 << *index) != 0)
-            .find(|(_, memory_type)| memory_type.property_flags.contains(flags))
+            .find(|(_, memory_type)| {
+                memory_type.property_flags.contains(flags)
+                    && heap.is_none_or(|heap| memory_type.heap_index == heap)
+            })
             .map(|(index, _)| index)
     };
-    // On a discrete GPU, host-visible memory is the BAR window, often only 256 MiB.
-    let integrated = unified && properties.device_type == vk::PhysicalDeviceType::INTEGRATED_GPU;
-    let unified = integrated
+    // On a discrete GPU, host-visible memory is the BAR window, often only 256 MiB. An
+    // integrated GPU can keep one too: AMD's Windows driver exposes its host-visible
+    // device-local type in a 256 MiB heap of its own, beside the large device-local heap that
+    // is the GPU's real share of system RAM. So storage is mapped only where that type lives in
+    // the largest device-local heap; taking the 256 MiB one ran every allocation out of memory
+    // after 250 MiB while the real heap stood empty. wgpu's allocator (`unified` off) takes the
+    // first device-local type whatever its heap, so that prediction keeps no heap.
+    let largest_local_heap = unified
         .then(|| {
+            memory
+                .memory_heaps_as_slice()
+                .iter()
+                .enumerate()
+                .filter(|(_, heap)| heap.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL))
+                .max_by_key(|(_, heap)| heap.size)
+                .map(|(index, _)| index as u32)
+        })
+        .flatten();
+    let integrated = properties.device_type == vk::PhysicalDeviceType::INTEGRATED_GPU;
+    let unified = largest_local_heap
+        .filter(|_| integrated)
+        .and_then(|heap| {
             find(
                 vk::MemoryPropertyFlags::DEVICE_LOCAL
                     | vk::MemoryPropertyFlags::HOST_VISIBLE
                     | vk::MemoryPropertyFlags::HOST_COHERENT,
+                Some(heap),
             )
         })
-        .flatten()
         .map(|index| (index, true));
-    unified.or_else(|| find(vk::MemoryPropertyFlags::DEVICE_LOCAL).map(|index| (index, false)))
+    unified.or_else(|| {
+        find(vk::MemoryPropertyFlags::DEVICE_LOCAL, largest_local_heap)
+            .or_else(|| find(vk::MemoryPropertyFlags::DEVICE_LOCAL, None))
+            .map(|index| (index, false))
+    })
 }
 
 /// The heap a storage buffer of `usage` is bound to, when the driver reports its budget through

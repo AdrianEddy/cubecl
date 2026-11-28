@@ -150,7 +150,7 @@ impl<E: Numeric, N: Size, K: Size> TopValues<E, N, K> {
         let none = Vector::<E, N>::new(Monoid::identity::<E>(monoid));
         let unit = Vector::<u32, N>::new(UNIT_POS_PLANE);
         let mut held = Array::new(k);
-        #[unroll]
+        #[unroll(unrolled)]
         for j in 0..k {
             held[j] = value.values[j];
         }
@@ -269,9 +269,10 @@ impl<E: Numeric, N: Size, K: Size> Carrier for TopValues<E, N, K> {
     fn identity(#[comptime] monoid: Monoid) -> Self {
         ordered_only(monoid);
         let k = K::value();
+        let unrolled = comptime!(k * k <= TOP_K_UNROLL_BUDGET);
         let none = Vector::<E, N>::new(Monoid::identity::<E>(monoid));
         let mut values = Array::new(k);
-        #[unroll]
+        #[unroll(unrolled)]
         for j in 0..k {
             values[j] = none;
         }
@@ -336,9 +337,10 @@ impl<E: Numeric, N: Size, K: Size> TopValues<E, N, K> {
     /// `total` combined with the list of the unit whose index differs in bit `bit`.
     fn combined_across_bit(total: Self, #[comptime] bit: u32, #[comptime] monoid: Monoid) -> Self {
         let k = K::value();
+        let unrolled = comptime!(k * k <= TOP_K_UNROLL_BUDGET);
         let mask = 1u32 << bit;
         let mut other = Array::new(k);
-        #[unroll]
+        #[unroll(unrolled)]
         for j in 0..k {
             other[j] = plane_shuffle_xor(total.values[j], mask);
         }

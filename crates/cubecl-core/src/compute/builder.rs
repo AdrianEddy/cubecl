@@ -94,6 +94,10 @@ impl KernelBuilder {
             debug.finish();
         }
         let info = self.create_info();
+        // Where expansion parked its lazy control flags, which only its own cursors may use: the
+        // compiler's passes erase a declaration nothing reads (Mem2Reg, SROA, DCE), so a pass that
+        // opens a scope at a block's start would insert after a freed op.
+        self.scope.state_mut().last_control_flag.clear();
         // Read by the fusion pass and the backends' own code generation.
         self.scope
             .ctx_mut()

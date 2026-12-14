@@ -247,18 +247,22 @@ fn lower_shared_explicit(
 ) -> (usize, Vec<Identifier>) {
     module.insert_capability(ctx, Capability::WorkgroupMemoryExplicitLayoutKHR);
 
+    // Every slice is an aliased block at its offset in the one allocation the shared liveness
+    // laid out, where a memory freed before another is declared gives that one its bytes: the
+    // workgroup holds as much as the slice that ends last, not every slice side by side.
     let mut shared_size = 0;
     let mut entry_args = vec![];
     for slice in shared_slices {
         let value_ty = slice.value_ty(ctx).get_type(ctx);
         set_operation_result_name(ctx, slice.get_operation(), 0, Some(ident("_spirv_shared")));
         let name = slice.get_result(ctx).unique_name(ctx);
-        shared_size += value_ty.size(ctx);
+        let offset = slice.offset(ctx).0;
+        shared_size = usize::max(shared_size, offset + value_ty.size(ctx));
         entry_args.push(name.clone());
 
         let value_ty = ty_to_spirv_dialect_explicit_layout(ctx, value_ty);
         let value_ptr = PointerType::get(ctx, value_ty, StorageClass::Workgroup).to_handle();
-        let offset = slice.offset(ctx).0 as u32;
+        let offset = offset as u32;
         let block_dec = DecorationInfo::unit(Decoration::Block);
         let block =
             StructType::get(ctx, vec![value_ty], vec![offset], vec![], vec![block_dec]).into();

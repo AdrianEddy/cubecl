@@ -829,7 +829,7 @@ impl WgpuStream {
             #[cfg(not(target_family = "wasm"))]
             if let Err(e) = self
                 .poison
-                .wait_unless_lost(&self.device, &self.queue, Some(index))
+                .wait_unless_lost(&self.device, &self.queue, index)
                 && !self.poison.is_poisoned()
             {
                 log::warn!("wgpu: write flush poll failed ({e})");
@@ -1172,7 +1172,7 @@ mod __submission_load {
     #[derive(Default, Debug)]
     pub enum SubmissionLoad {
         Init {
-            last_index: wgpu::SubmissionIndex,
+            last_index: Option<wgpu::SubmissionIndex>,
             tasks_count_submitted: usize,
         },
         #[default]
@@ -1186,7 +1186,7 @@ mod __submission_load {
             device: &wgpu::Device,
             queue: &wgpu::Queue,
             tasks_count: usize,
-            mut index: wgpu::SubmissionIndex,
+            mut index: Option<wgpu::SubmissionIndex>,
         ) {
             match self {
                 SubmissionLoad::Init {
@@ -1205,7 +1205,7 @@ mod __submission_load {
 
                     if *tasks_count_submitted >= MAX_TOTAL_TASKS {
                         core::mem::swap(last_index, &mut index);
-                        if let Err(e) = poison.wait_unless_lost(device, queue, Some(index))
+                        if let Err(e) = poison.wait_unless_lost(device, queue, index)
                             && !poison.is_poisoned()
                         {
                             log::warn!("wgpu: waiting on a throttled submission failed ({e})")
@@ -1238,7 +1238,7 @@ mod __submission_load_wasm {
             _device: &wgpu::Device,
             _queue: &wgpu::Queue,
             _tasks_count: usize,
-            _index: wgpu::SubmissionIndex,
+            _index: Option<wgpu::SubmissionIndex>,
         ) {
             // Nothing to do.
         }

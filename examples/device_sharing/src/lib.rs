@@ -20,6 +20,7 @@ mod device_sharing_wgpu {
                     .features()
                     .difference(Features::MAPPABLE_PRIMARY_BUFFERS),
                 required_limits: adapter.limits(),
+                default_queue: wgpu::QueueDescriptor::default(),
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
                 trace: wgpu::Trace::Off,
                 // SAFETY: Enabling experimental passthrough shaders.

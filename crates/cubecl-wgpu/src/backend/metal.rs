@@ -73,6 +73,7 @@ fn request_device(
         label: None,
         required_features: features,
         required_limits: limits,
+        default_queue: wgpu::QueueDescriptor::default(),
         memory_hints,
         trace: wgpu::Trace::Off,
         // SAFETY: Enabling experimental passthrough shaders.

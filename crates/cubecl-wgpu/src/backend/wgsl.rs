@@ -44,6 +44,7 @@ pub async fn try_request_device(
                 .features()
                 .difference(Features::MAPPABLE_PRIMARY_BUFFERS),
             required_limits: limits,
+            default_queue: wgpu::QueueDescriptor::default(),
             // The default is MemoryHints::Performance, which tries to do some bigger
             // block allocations. However, we already batch allocations, so we
             // can use MemoryHints::MemoryUsage to lower memory usage.
